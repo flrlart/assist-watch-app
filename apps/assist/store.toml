@@ -1,0 +1,4 @@
+name = "assist."
+summary = "Ask the assist. assistant from your wrist: hold the screen, speak, read the answer"
+version = "0.1.0"
+author = "assist-watch"
