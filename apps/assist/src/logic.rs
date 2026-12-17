@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(lines, std::vec!["привет мир", "это", "длинная", "строка", "новая", "строка"]);
         assert_eq!(wrap_count(t, 10), 6);
         assert_eq!(line_at(t, 10, 1), Some((20, 26)));
-        assert_eq!(line_at(t, 10, 5), Some((49, 57)));
+        assert_eq!(line_at(t, 10, 5), Some((66, 78)));
         assert_eq!(line_at(t, 10, 6), None);
     }
 
