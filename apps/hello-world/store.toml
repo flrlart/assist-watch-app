@@ -1,0 +1,4 @@
+name = "Hello World"
+summary = "Shows hello, world on the watch"
+version = "0.1.0"
+author = "assist-watch"

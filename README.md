@@ -26,6 +26,7 @@ An app runs on a watch with the patched firmware and the App Loader, both on the
 | [`prayer-times`](apps/prayer-times) | The five daily prayers computed on the watch from a location the phone gives: a countdown to the next, the Hijri date, a page next to the face and a widget card (needs FMC Companion) |
 | [`tech-news`](apps/tech-news) | The Hacker News front page: top headlines with points, comments and age, a page next to the face and a widget card (needs FMC Companion) |
 | [`word-guess`](apps/word-guess) | Guess the hidden five-letter word in six tries: a daily word, unlimited practice and statistics |
+| [`hello-world`](apps/hello-world) | A minimal app that shows hello, world in the centre of the screen |
 
 ## Make your own app
 
