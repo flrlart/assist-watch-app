@@ -16,7 +16,7 @@ mod device {
     use crate::stream::{Stream, Svc};
     use cmf_wp2_app::{Api, BUTTON, CROWN, PAUSE, RESUME, TOUCH_DOWN, TOUCH_UP};
     use cmf_wp2_ui::haptic::{self, Motor};
-    use cmf_wp2_ui::{geom, Rgb, Surface, C, SIZE};
+    use cmf_wp2_ui::{geom, Surface, C, SIZE};
 
     cmf_wp2_app::entry!(main);
     cmf_wp2_app::app_icon!();
@@ -25,17 +25,15 @@ mod device {
     static mut STREAM: Stream = Stream::new();
     static mut ANSWER: Answer = Answer::new();
 
-    const BG: Rgb = Rgb(0, 0, 0);
-    const TEXT: Rgb = Rgb(255, 255, 255);
-    const MUTED: Rgb = Rgb(128, 128, 128);
+    const BG: u16 = 0x0000;
 
-    const TITLE_Y: i32 = 34;
+    const TITLE_Y: i32 = 26;
     /// Область ответа: строки от ANSWER_Y0 с шагом ANSWER_STEP, ширина каждой — по хорде круга.
-    const ANSWER_Y0: i32 = 100;
-    const ANSWER_STEP: i32 = 25;
-    const ANSWER_SLOTS: usize = 12;
-    const ANSWER_MARGIN: i32 = 14;
-    const HINT_Y: i32 = 420;
+    const ANSWER_Y0: i32 = 86;
+    const ANSWER_STEP: i32 = 29;
+    const ANSWER_SLOTS: usize = 11;
+    const ANSWER_MARGIN: i32 = 12;
+    const HINT_Y: i32 = 414;
     const ANIM_MS: u32 = 350;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -402,8 +400,8 @@ mod device {
 
     // ---------- отрисовка: только текст на чёрном фоне ----------
 
-    fn centre_text(s: &mut impl Surface, y: i32, t: &str, c: u16) {
-        font::centre(s, C, y, t, c);
+    fn centre_text(s: &mut impl Surface, y: i32, t: &str, shades: &[u16; 4]) {
+        font::centre(s, C, y, t, shades);
     }
 
     fn dots_buf(base: &str, now: u32, buf: &mut [u8; 32]) -> usize {
@@ -436,52 +434,52 @@ mod device {
             if line.is_empty() {
                 continue;
             }
-            font::centre(s, C, ANSWER_Y0 + i as i32 * ANSWER_STEP, line, TEXT.rgb565());
+            font::centre(s, C, ANSWER_Y0 + i as i32 * ANSWER_STEP, line, &font::WHITE);
         }
         if total > ANSWER_SLOTS {
-            centre_text(s, HINT_Y, "крутите коронку", MUTED.rgb565());
+            centre_text(s, HINT_Y, "крутите коронку", &font::MUTED);
         }
     }
 
     fn draw(api: &Api, st: &State, ans: &Answer, now: u32) {
         let mut screen = api;
         let s = &mut screen;
-        s.rect(0, 0, SIZE, SIZE, BG.rgb565());
-        centre_text(s, TITLE_Y, "assist.", TEXT.rgb565());
+        s.rect(0, 0, SIZE, SIZE, BG);
+        centre_text(s, TITLE_Y, "assist.", &font::WHITE);
         if st.have_welcome {
             let sub = if st.online { "облако" } else { "локально" };
-            centre_text(s, TITLE_Y + 22, sub, MUTED.rgb565());
+            centre_text(s, TITLE_Y + 25, sub, &font::MUTED);
         }
         match st.screen {
             Screen::Connecting => {
                 let mut b = [0u8; 32];
                 let len = dots_buf("подключение", now, &mut b);
                 if let Ok(t) = core::str::from_utf8(&b[..len]) {
-                    centre_text(s, 182, t, TEXT.rgb565());
+                    centre_text(s, 160, t, &font::WHITE);
                 }
-                centre_text(s, 220, "откройте assist. на", MUTED.rgb565());
-                centre_text(s, 246, "телефоне и включите", MUTED.rgb565());
-                centre_text(s, 272, "«Связь с часами»", TEXT.rgb565());
+                centre_text(s, 218, "откройте assist. на", &font::MUTED);
+                centre_text(s, 246, "телефоне и включите", &font::MUTED);
+                centre_text(s, 274, "«Связь с часами»", &font::WHITE);
             }
             Screen::Ready => {
-                centre_text(s, 200, "зажмите экран", TEXT.rgb565());
-                centre_text(s, 228, "и говорите", MUTED.rgb565());
+                centre_text(s, 194, "зажмите экран", &font::WHITE);
+                centre_text(s, 228, "и говорите", &font::MUTED);
             }
             Screen::Recording => {
                 if st.phone_mic {
-                    centre_text(s, 194, "говорите в телефон", TEXT.rgb565());
+                    centre_text(s, 184, "говорите в телефон", &font::WHITE);
                 } else {
-                    centre_text(s, 194, "говорите", TEXT.rgb565());
+                    centre_text(s, 184, "говорите", &font::WHITE);
                 }
-                centre_text(s, 232, "отпустите, чтобы", MUTED.rgb565());
-                centre_text(s, 256, "завершить", MUTED.rgb565());
+                centre_text(s, 232, "отпустите, чтобы", &font::MUTED);
+                centre_text(s, 262, "завершить", &font::MUTED);
             }
             Screen::Processing => {
                 let base = if st.stage == proto::STAGE_THINKING { "думаю" } else { "распознаю" };
                 let mut b = [0u8; 32];
                 let len = dots_buf(base, now, &mut b);
                 if let Ok(t) = core::str::from_utf8(&b[..len]) {
-                    centre_text(s, 208, t, TEXT.rgb565());
+                    centre_text(s, 206, t, &font::WHITE);
                 }
             }
             Screen::Answer => {
@@ -489,14 +487,14 @@ mod device {
             }
             Screen::Error => {
                 let msg = logic::error_text(st.error_code);
-                let mut out = [""; 4];
-                let n = font::wrap(msg, 340, &mut out);
+                let mut out = [""; 5];
+                let n = font::wrap(msg, 380, &mut out);
                 for i in 0..n {
-                    centre_text(s, 166 + i as i32 * 26, out[i], TEXT.rgb565());
+                    centre_text(s, 154 + i as i32 * 31, out[i], &font::WHITE);
                 }
-                let hy = 166 + n as i32 * 26 + 16;
-                centre_text(s, hy, "зажмите экран, чтобы", MUTED.rgb565());
-                centre_text(s, hy + 24, "спросить снова", MUTED.rgb565());
+                let hy = 154 + n as i32 * 31 + 18;
+                centre_text(s, hy, "зажмите экран, чтобы", &font::MUTED);
+                centre_text(s, hy + 30, "спросить снова", &font::MUTED);
             }
         }
         api.show();
