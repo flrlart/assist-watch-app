@@ -99,82 +99,6 @@ impl Answer {
     }
 }
 
-/// Одна строка переноса: `(начало, конец, начало следующей)` в байтах исходного текста.
-/// Слова переносятся целиком; слово длиннее `cells` режется по символам; `\n` — жёсткий перенос.
-pub fn line_from(text: &str, from: usize, cells: usize) -> Option<(usize, usize, usize)> {
-    if from >= text.len() || cells == 0 {
-        return None;
-    }
-    let bytes = text.as_bytes();
-    let mut start = from;
-    while start < bytes.len() && bytes[start] == b' ' {
-        start += 1;
-    }
-    if start >= bytes.len() {
-        return None;
-    }
-    if bytes[start] == b'\n' {
-        return Some((start, start, start + 1));
-    }
-    let rest = &text[start..];
-    let mut n = 0usize;
-    let mut last_space: Option<usize> = None;
-    for (i, ch) in rest.char_indices() {
-        if ch == '\n' {
-            return Some((start, start + i, start + i + 1));
-        }
-        if n == cells {
-            if ch == ' ' {
-                return Some((start, start + i, start + i + 1));
-            }
-            return match last_space {
-                Some(j) if j > 0 => Some((start, start + j, start + j + 1)),
-                _ => Some((start, start + i, start + i)),
-            };
-        }
-        if ch == ' ' {
-            last_space = Some(i);
-        }
-        n += 1;
-    }
-    let mut end = text.len();
-    while end > start && bytes[end - 1] == b' ' {
-        end -= 1;
-    }
-    Some((start, end, text.len()))
-}
-
-/// Строка номер `index` при переносе на `cells` символов.
-pub fn line_at(text: &str, cells: usize, index: usize) -> Option<(usize, usize)> {
-    let mut from = 0usize;
-    let mut i = 0usize;
-    loop {
-        let (s, e, next) = line_from(text, from, cells)?;
-        if i == index {
-            return Some((s, e));
-        }
-        i += 1;
-        if next <= from || next >= text.len() {
-            return None;
-        }
-        from = next;
-    }
-}
-
-/// Сколько всего строк займёт текст.
-pub fn wrap_count(text: &str, cells: usize) -> usize {
-    let mut from = 0usize;
-    let mut n = 0usize;
-    while let Some((_, _, next)) = line_from(text, from, cells) {
-        n += 1;
-        if next <= from || next >= text.len() {
-            break;
-        }
-        from = next;
-    }
-    n
-}
-
 /// Максимальное смещение прокрутки (в строках) для `total` строк в окне из `visible`.
 pub fn scroll_max(total: usize, visible: usize) -> usize {
     total.saturating_sub(visible)
@@ -272,35 +196,6 @@ mod tests {
         assert!(a.is_overflow());
         assert!(s.ends_with("..."));
         assert_eq!(s.len(), ANSWER_TEXT_CAP + 3);
-    }
-
-    #[test]
-    fn wraps_words_and_newlines() {
-        let t = "привет мир это длинная строка\nновая строка";
-        let mut from = 0;
-        let mut lines = std::vec::Vec::new();
-        while let Some((s, e, next)) = line_from(t, from, 10) {
-            lines.push(&t[s..e]);
-            if next <= from || next >= t.len() {
-                break;
-            }
-            from = next;
-        }
-        assert_eq!(lines, std::vec!["привет мир", "это", "длинная", "строка", "новая", "строка"]);
-        assert_eq!(wrap_count(t, 10), 6);
-        assert_eq!(line_at(t, 10, 1), Some((20, 26)));
-        assert_eq!(line_at(t, 10, 5), Some((66, 78)));
-        assert_eq!(line_at(t, 10, 6), None);
-    }
-
-    #[test]
-    fn wraps_long_word_by_chars() {
-        let t = "abcdefghijkl";
-        let (s, e, next) = line_from(t, 0, 5).unwrap();
-        assert_eq!(&t[s..e], "abcde");
-        assert_eq!(next, 5);
-        let (s, e, _) = line_from(t, 5, 5).unwrap();
-        assert_eq!(&t[s..e], "fghij");
     }
 
     #[test]

@@ -1,5 +1,6 @@
 #![cfg_attr(any(target_os = "none", wp2_sim), no_main, cfg_attr(target_os = "none", no_std))]
 
+mod font;
 mod logic;
 mod proto;
 mod stream;
@@ -9,12 +10,13 @@ fn main() {}
 
 #[cfg(any(target_os = "none", wp2_sim))]
 mod device {
+    use crate::font;
     use crate::logic::{self, Answer};
     use crate::proto;
     use crate::stream::{Stream, Svc};
     use cmf_wp2_app::{Api, BUTTON, CROWN, PAUSE, RESUME, TOUCH_DOWN, TOUCH_UP};
     use cmf_wp2_ui::haptic::{self, Motor};
-    use cmf_wp2_ui::{geom, text, Rgb, Surface, C, SIZE};
+    use cmf_wp2_ui::{geom, Rgb, Surface, C, SIZE};
 
     cmf_wp2_app::entry!(main);
     cmf_wp2_app::app_icon!();
@@ -27,11 +29,13 @@ mod device {
     const TEXT: Rgb = Rgb(255, 255, 255);
     const MUTED: Rgb = Rgb(128, 128, 128);
 
-    const TITLE_Y: i32 = 44;
-    const SLOT_Y0: i32 = 120;
-    const SLOT_STEP: i32 = 27;
-    const SLOT_DY: i32 = 5;
-    const SLOTS: usize = 10;
+    const TITLE_Y: i32 = 34;
+    /// Область ответа: строки от ANSWER_Y0 с шагом ANSWER_STEP, ширина каждой — по хорде круга.
+    const ANSWER_Y0: i32 = 100;
+    const ANSWER_STEP: i32 = 25;
+    const ANSWER_SLOTS: usize = 12;
+    const ANSWER_MARGIN: i32 = 14;
+    const HINT_Y: i32 = 420;
     const ANIM_MS: u32 = 350;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -226,9 +230,8 @@ mod device {
         if st.screen != Screen::Answer || delta == 0 {
             return false;
         }
-        let cells = answer_cells();
-        let total = logic::wrap_count(ans.as_str(), cells);
-        let max = logic::scroll_max(total, SLOTS);
+        let total = answer_total(ans.as_str());
+        let max = logic::scroll_max(total, ANSWER_SLOTS);
         let cur = st.scroll.min(max);
         let next = if delta > 0 { (cur + 1).min(max) } else { cur.saturating_sub(1) };
         if next != st.scroll {
@@ -400,8 +403,7 @@ mod device {
     // ---------- отрисовка: только текст на чёрном фоне ----------
 
     fn centre_text(s: &mut impl Surface, y: i32, t: &str, c: u16) {
-        let w = text::width(t);
-        s.text(C - w / 2, y, t, c);
+        font::centre(s, C, y, t, c);
     }
 
     fn dots_buf(base: &str, now: u32, buf: &mut [u8; 32]) -> usize {
@@ -415,57 +417,29 @@ mod device {
         n + k
     }
 
-    /// Рисует абзац, перенесённый по `cells` символов; возвращает число строк.
-    fn draw_para(
-        s: &mut impl Surface,
-        txt: &str,
-        y0: i32,
-        line_h: i32,
-        cells: usize,
-        c: u16,
-        max_lines: usize,
-    ) -> usize {
-        let mut n = 0;
-        for i in 0..max_lines {
-            let Some((a, b)) = logic::line_at(txt, cells, i) else { break; };
-            let line = &txt[a..b];
-            if !line.is_empty() {
-                let w = text::width(line);
-                s.text(C - w / 2, y0 + i as i32 * line_h, line, c);
-            }
-            n += 1;
-        }
-        n
+    /// Ширина строки `line` ответа: по хорде круга на её высоте (верхние и нижние строки уже, середина шире).
+    fn answer_width(line: usize) -> i32 {
+        let y = ANSWER_Y0 + line as i32 * ANSWER_STEP;
+        let (x0, x1) = geom::chord(y, y + font::HEIGHT, ANSWER_MARGIN);
+        (x1 - x0).max(0)
     }
 
-    /// Ширина строки ответа: минимальная по всем десяти слотам, чтобы текст не вылезал за круг.
-    fn answer_cells() -> usize {
-        let mut min = usize::MAX;
-        for i in 0..SLOTS {
-            let y = SLOT_Y0 + i as i32 * SLOT_STEP + SLOT_DY;
-            let (_, cells) = geom::text_box(y, 22);
-            if cells < min {
-                min = cells;
-            }
-        }
-        if min == usize::MAX || min == 0 { 1 } else { min }
+    fn answer_total(text: &str) -> usize {
+        font::wrap_count(text, answer_width)
     }
 
     fn draw_answer(s: &mut impl Surface, ans: &Answer, scroll: usize) {
-        let cells = answer_cells();
-        let total = logic::wrap_count(ans.as_str(), cells);
-        for i in 0..SLOTS {
-            let Some((a, b)) = logic::line_at(ans.as_str(), cells, scroll + i) else { break; };
+        let total = answer_total(ans.as_str());
+        for i in 0..ANSWER_SLOTS {
+            let Some((a, b)) = font::line_at(ans.as_str(), answer_width, scroll + i) else { break; };
             let line = &ans.as_str()[a..b];
             if line.is_empty() {
                 continue;
             }
-            let y = SLOT_Y0 + i as i32 * SLOT_STEP + SLOT_DY;
-            let w = text::width(line);
-            s.text(C - w / 2, y, line, TEXT.rgb565());
+            font::centre(s, C, ANSWER_Y0 + i as i32 * ANSWER_STEP, line, TEXT.rgb565());
         }
-        if total > SLOTS {
-            centre_text(s, 404, "крутите коронку", MUTED.rgb565());
+        if total > ANSWER_SLOTS {
+            centre_text(s, HINT_Y, "крутите коронку", MUTED.rgb565());
         }
     }
 
@@ -483,23 +457,23 @@ mod device {
                 let mut b = [0u8; 32];
                 let len = dots_buf("подключение", now, &mut b);
                 if let Ok(t) = core::str::from_utf8(&b[..len]) {
-                    centre_text(s, 184, t, TEXT.rgb565());
+                    centre_text(s, 182, t, TEXT.rgb565());
                 }
-                centre_text(s, 222, "откройте assist. на", MUTED.rgb565());
-                centre_text(s, 244, "телефоне и включите", MUTED.rgb565());
-                centre_text(s, 266, "\"Связь с часами\"", TEXT.rgb565());
+                centre_text(s, 220, "откройте assist. на", MUTED.rgb565());
+                centre_text(s, 246, "телефоне и включите", MUTED.rgb565());
+                centre_text(s, 272, "«Связь с часами»", TEXT.rgb565());
             }
             Screen::Ready => {
-                centre_text(s, 204, "зажмите экран", TEXT.rgb565());
-                centre_text(s, 232, "и говорите", MUTED.rgb565());
+                centre_text(s, 200, "зажмите экран", TEXT.rgb565());
+                centre_text(s, 228, "и говорите", MUTED.rgb565());
             }
             Screen::Recording => {
                 if st.phone_mic {
-                    centre_text(s, 198, "говорите в телефон", TEXT.rgb565());
+                    centre_text(s, 194, "говорите в телефон", TEXT.rgb565());
                 } else {
-                    centre_text(s, 198, "говорите", TEXT.rgb565());
+                    centre_text(s, 194, "говорите", TEXT.rgb565());
                 }
-                centre_text(s, 234, "отпустите, чтобы", MUTED.rgb565());
+                centre_text(s, 232, "отпустите, чтобы", MUTED.rgb565());
                 centre_text(s, 256, "завершить", MUTED.rgb565());
             }
             Screen::Processing => {
@@ -507,7 +481,7 @@ mod device {
                 let mut b = [0u8; 32];
                 let len = dots_buf(base, now, &mut b);
                 if let Ok(t) = core::str::from_utf8(&b[..len]) {
-                    centre_text(s, 214, t, TEXT.rgb565());
+                    centre_text(s, 208, t, TEXT.rgb565());
                 }
             }
             Screen::Answer => {
@@ -515,9 +489,14 @@ mod device {
             }
             Screen::Error => {
                 let msg = logic::error_text(st.error_code);
-                draw_para(s, msg, 176, 26, 21, TEXT.rgb565(), 3);
-                centre_text(s, 262, "зажмите экран, чтобы", MUTED.rgb565());
-                centre_text(s, 284, "спросить снова", MUTED.rgb565());
+                let mut out = [""; 4];
+                let n = font::wrap(msg, 340, &mut out);
+                for i in 0..n {
+                    centre_text(s, 166 + i as i32 * 26, out[i], TEXT.rgb565());
+                }
+                let hy = 166 + n as i32 * 26 + 16;
+                centre_text(s, hy, "зажмите экран, чтобы", MUTED.rgb565());
+                centre_text(s, hy + 24, "спросить снова", MUTED.rgb565());
             }
         }
         api.show();
