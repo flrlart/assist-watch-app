@@ -232,7 +232,7 @@ RUST_API = r'''fn glyph(ch: char) -> usize {
             '\t' => find(' ' as u32),
             _ => None,
         })
-        .unwrap_or_else(|| find('?').unwrap_or(0))
+        .unwrap_or_else(|| find('?' as u32).unwrap_or(0))
 }
 
 /// Advance of one char in px.
