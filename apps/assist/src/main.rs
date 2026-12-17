@@ -14,7 +14,7 @@ mod device {
     use crate::stream::{Stream, Svc};
     use cmf_wp2_app::{Api, BUTTON, CROWN, PAUSE, RESUME, TOUCH_DOWN, TOUCH_UP};
     use cmf_wp2_ui::haptic::{self, Motor};
-    use cmf_wp2_ui::{draw, geom, text, Rgb, Surface, C, CHAR, SIZE};
+    use cmf_wp2_ui::{geom, text, Rgb, Surface, C, SIZE};
 
     cmf_wp2_app::entry!(main);
     cmf_wp2_app::app_icon!();
@@ -23,18 +23,11 @@ mod device {
     static mut STREAM: Stream = Stream::new();
     static mut ANSWER: Answer = Answer::new();
 
-    const BG: Rgb = Rgb(8, 10, 14);
-    const CARD: Rgb = Rgb(18, 22, 30);
-    const CARD_ACTIVE: Rgb = Rgb(19, 31, 43);
-    const OUTLINE: Rgb = Rgb(52, 62, 78);
-    const OUTLINE_ACTIVE: Rgb = Rgb(84, 190, 240);
-    const OUTLINE_ERROR: Rgb = Rgb(214, 96, 96);
-    const TEXT: Rgb = Rgb(238, 242, 248);
-    const MUTED: Rgb = Rgb(146, 160, 178);
-    const ACCENT: Rgb = Rgb(96, 202, 255);
-    const ERROR_TEXT: Rgb = Rgb(255, 160, 150);
+    const BG: Rgb = Rgb(0, 0, 0);
+    const TEXT: Rgb = Rgb(255, 255, 255);
+    const MUTED: Rgb = Rgb(128, 128, 128);
 
-    const TITLE_Y: i32 = 46;
+    const TITLE_Y: i32 = 44;
     const SLOT_Y0: i32 = 120;
     const SLOT_STEP: i32 = 27;
     const SLOT_DY: i32 = 5;
@@ -404,12 +397,7 @@ mod device {
         changed
     }
 
-    // ---------- отрисовка ----------
-
-    fn card(s: &mut impl Surface, x: i32, y: i32, w: i32, h: i32, r: i32, outline: Rgb, fill: Rgb) {
-        draw::rrect(s, x, y, w, h, r, outline, BG);
-        draw::rrect(s, x + 2, y + 2, w - 4, h - 4, r - 2, fill, outline);
-    }
+    // ---------- отрисовка: только текст на чёрном фоне ----------
 
     fn centre_text(s: &mut impl Surface, y: i32, t: &str, c: u16) {
         let w = text::width(t);
@@ -466,22 +454,7 @@ mod device {
     fn draw_answer(s: &mut impl Surface, ans: &Answer, scroll: usize) {
         let cells = answer_cells();
         let total = logic::wrap_count(ans.as_str(), cells);
-        let visible = SLOTS;
-        if total > visible {
-            let thumb = ((visible * visible) / total).clamp(1, visible);
-            let max_scroll = total - visible;
-            let sc = scroll.min(max_scroll);
-            let start = (sc * (visible - thumb)) / max_scroll.max(1);
-            for i in 0..visible {
-                if i >= start && i < start + thumb {
-                    let y = SLOT_Y0 + i as i32 * SLOT_STEP;
-                    let mid = y + SLOT_DY + CHAR / 2;
-                    let x = C + geom::half(mid) - 10;
-                    s.rect(x, y + 1, 3, SLOT_STEP - 3, ACCENT.rgb565());
-                }
-            }
-        }
-        for i in 0..visible {
+        for i in 0..SLOTS {
             let Some((a, b)) = logic::line_at(ans.as_str(), cells, scroll + i) else { break; };
             let line = &ans.as_str()[a..b];
             if line.is_empty() {
@@ -491,7 +464,7 @@ mod device {
             let w = text::width(line);
             s.text(C - w / 2, y, line, TEXT.rgb565());
         }
-        if total > visible {
+        if total > SLOTS {
             centre_text(s, 404, "крутите коронку", MUTED.rgb565());
         }
     }
@@ -502,53 +475,48 @@ mod device {
         s.rect(0, 0, SIZE, SIZE, BG.rgb565());
         centre_text(s, TITLE_Y, "assist.", TEXT.rgb565());
         if st.have_welcome {
-            let (sub, col) = if st.online { ("облако", ACCENT) } else { ("локально", MUTED) };
-            centre_text(s, TITLE_Y + 24, sub, col.rgb565());
+            let sub = if st.online { "облако" } else { "локально" };
+            centre_text(s, TITLE_Y + 22, sub, MUTED.rgb565());
         }
         match st.screen {
             Screen::Connecting => {
-                card(s, 50, 146, 366, 182, 34, OUTLINE, CARD);
                 let mut b = [0u8; 32];
                 let len = dots_buf("подключение", now, &mut b);
                 if let Ok(t) = core::str::from_utf8(&b[..len]) {
-                    centre_text(s, 168, t, ACCENT.rgb565());
+                    centre_text(s, 184, t, TEXT.rgb565());
                 }
-                centre_text(s, 204, "откройте assist. на", MUTED.rgb565());
-                centre_text(s, 228, "телефоне и включите", MUTED.rgb565());
-                centre_text(s, 252, "\"Связь с часами\"", TEXT.rgb565());
+                centre_text(s, 222, "откройте assist. на", MUTED.rgb565());
+                centre_text(s, 244, "телефоне и включите", MUTED.rgb565());
+                centre_text(s, 266, "\"Связь с часами\"", TEXT.rgb565());
             }
             Screen::Ready => {
-                card(s, 76, 164, 314, 140, 34, OUTLINE, CARD);
-                centre_text(s, 202, "зажмите экран", TEXT.rgb565());
-                centre_text(s, 234, "и говорите", MUTED.rgb565());
+                centre_text(s, 204, "зажмите экран", TEXT.rgb565());
+                centre_text(s, 232, "и говорите", MUTED.rgb565());
             }
             Screen::Recording => {
-                card(s, 60, 150, 346, 172, 34, OUTLINE_ACTIVE, CARD_ACTIVE);
                 if st.phone_mic {
-                    centre_text(s, 194, "говорите в телефон", TEXT.rgb565());
+                    centre_text(s, 198, "говорите в телефон", TEXT.rgb565());
                 } else {
-                    centre_text(s, 194, "говорите...", TEXT.rgb565());
+                    centre_text(s, 198, "говорите", TEXT.rgb565());
                 }
-                centre_text(s, 230, "отпустите, чтобы", MUTED.rgb565());
-                centre_text(s, 254, "завершить", MUTED.rgb565());
+                centre_text(s, 234, "отпустите, чтобы", MUTED.rgb565());
+                centre_text(s, 256, "завершить", MUTED.rgb565());
             }
             Screen::Processing => {
-                card(s, 60, 164, 346, 140, 34, OUTLINE_ACTIVE, CARD);
                 let base = if st.stage == proto::STAGE_THINKING { "думаю" } else { "распознаю" };
                 let mut b = [0u8; 32];
                 let len = dots_buf(base, now, &mut b);
                 if let Ok(t) = core::str::from_utf8(&b[..len]) {
-                    centre_text(s, 218, t, TEXT.rgb565());
+                    centre_text(s, 214, t, TEXT.rgb565());
                 }
             }
             Screen::Answer => {
                 draw_answer(s, ans, st.scroll);
             }
             Screen::Error => {
-                card(s, 52, 148, 362, 186, 34, OUTLINE_ERROR, CARD);
                 let msg = logic::error_text(st.error_code);
-                draw_para(s, msg, 176, 26, 21, ERROR_TEXT.rgb565(), 3);
-                centre_text(s, 258, "зажмите экран, чтобы", MUTED.rgb565());
+                draw_para(s, msg, 176, 26, 21, TEXT.rgb565(), 3);
+                centre_text(s, 262, "зажмите экран, чтобы", MUTED.rgb565());
                 centre_text(s, 284, "спросить снова", MUTED.rgb565());
             }
         }
